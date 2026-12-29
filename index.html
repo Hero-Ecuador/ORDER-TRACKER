@@ -1481,8 +1481,50 @@ $("#rolForm").onsubmit = async e=>{
   $("#rolOv").classList.remove("show");
   setTimeout(()=>$(ROL[r].sec).scrollIntoView({behavior:"smooth"}),150);
 };
-// recarga automática cada 2 min de los paneles abiertos
-setInterval(()=>{ Object.keys(ROL).forEach(r=>{ if(!$(ROL[r].sec).hidden && !Object.keys(ROL[r].open).length) loadRol(r); }); }, 120000);
+/* ===== SINCRONIZACIÓN AUTOMÁTICA SHEETS → ORDER TRACKER ===== */
+let syncInProgress = false;
+
+async function sincronizarPaneles() {
+  // Evita consultas simultáneas y no consulta si la pestaña está oculta.
+  if (syncInProgress || document.visibilityState === "hidden") return;
+  syncInProgress = true;
+
+  try {
+    // GERENCIA: vuelve a leer pedidos y líneas desde Google Sheets.
+    if (!$("#gerencia").hidden && KEY && !IS_DEMO) {
+      await loadDetalle();
+    }
+
+    // MIS PEDIDOS: actualiza modelos, colores, años, fechas y estados.
+    // No redibujar mientras el vendedor tenga un formulario abierto.
+    if (MIS && !$("#misSec").hidden &&
+        !Object.keys(editOpen).length &&
+        !Object.keys(anulOpen).length && !IS_DEMO) {
+      await loadMis();
+    }
+
+    // LOGÍSTICA Y COORDINADOR: conserva la actualización existente.
+    for (const r of Object.keys(ROL)) {
+      const R = ROL[r];
+      if (!$(R.sec).hidden && !Object.keys(R.open).length && !IS_DEMO) {
+        await loadRol(r);
+      }
+    }
+  } catch (err) {
+    console.warn("Sincronización automática: ", err);
+  } finally {
+    syncInProgress = false;
+  }
+}
+
+// Actualiza los paneles abiertos cada 30 segundos.
+setInterval(sincronizarPaneles, 30000);
+
+// Al volver a la pestaña o ventana, consulta los datos nuevamente.
+window.addEventListener("focus", sincronizarPaneles);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") sincronizarPaneles();
+});
 
 /* ================= DEMO (?demo) ================= */
 let _demo = null;
